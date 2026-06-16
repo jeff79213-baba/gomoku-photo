@@ -140,29 +140,23 @@ class PhotoEditor {
     if (!this.image) { this._drawEmpty(); return; }
     const ctx = this.ctx;
     ctx.clearRect(0, 0, 150, 150);
-
     ctx.save();
     ctx.beginPath();
     ctx.arc(this.CX, this.CY, this.R, 0, Math.PI*2);
     ctx.clip();
-
     this._drawPhoto(ctx, this.image, this.zoom, this.offsetX, this.offsetY,
                     this.CX, this.CY, this.R);
-
     ctx.restore();
-
     ctx.strokeStyle = this.confirmed ? '#52b788' : '#0f3460';
     ctx.lineWidth = this.confirmed ? 3 : 2;
     ctx.beginPath();
     ctx.arc(this.CX, this.CY, this.R, 0, Math.PI*2);
     ctx.stroke();
-
     if (this.confirmed) {
-      ctx.fillStyle = 'rgba(82,183,136,0.3)';
+      ctx.fillStyle = '#52b788';
       ctx.font = 'bold 28px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#52b788';
       ctx.fillText('\u2713', this.CX, this.CY);
     }
   }
@@ -206,9 +200,9 @@ class GomokuGame {
     this.turnEl = document.getElementById(turnId);
     this.winnerEl = document.getElementById(winnerId);
 
-    this.cellSize = 34;
-    this.pad      = 24;
-    this.pr       = 14;
+    this.cellSize = 50;
+    this.pad      = 30;
+    this.pr       = 22;
     this.boardPx  = (BOARD - 1) * this.cellSize;
     this.canvas.width  = this.boardPx + this.pad * 2;
     this.canvas.height = this.boardPx + this.pad * 2;
@@ -369,7 +363,7 @@ class GomokuGame {
     const stars = [[3,3],[3,7],[3,11],[7,3],[7,7],[7,11],[11,3],[11,7],[11,11]];
     for (const [r, c] of stars) {
       const x = this.pad + c * this.cellSize, y = this.pad + r * this.cellSize;
-      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI*2); ctx.fill();
     }
 
     for (let r = 0; r < BOARD; r++)
@@ -417,11 +411,86 @@ class GomokuGame {
     ctx.restore();
 
     ctx.strokeStyle = player === P1 ? '#000' : '#fff';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x, y, r - 0.5, 0, Math.PI*2);
     ctx.stroke();
   }
+
+  _drawThumb(canvasId, player) {
+    const c = document.getElementById(canvasId);
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    const cx = 24, cy = 24, r = 21;
+    ctx.clearRect(0, 0, 48, 48);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.clip();
+
+    const crop = player === P1
+      ? (this._cropP1 ? this._cropP1() : null)
+      : (this._cropP2 ? this._cropP2() : null);
+
+    if (crop && crop.image) {
+      const img = crop.image;
+      const zoom = crop.zoom;
+      const ox = crop.offsetX, oy = crop.offsetY;
+      const base = Math.min(img.width, img.height);
+      const cropSize = base / zoom;
+      const sx = (img.width  - cropSize) / 2 + ox * (img.width  - cropSize) / 2;
+      const sy = (img.height - cropSize) / 2 + oy * (img.height - cropSize) / 2;
+      ctx.drawImage(img, sx, sy, cropSize, cropSize, cx - r, cy - r, r*2, r*2);
+    } else {
+      ctx.fillStyle = player === P1 ? '#222' : '#eee';
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = player === P1 ? '#000' : '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.stroke();
+  }
+
+  _updateThumbs() {
+    this._drawThumb('gsThumb1', P1);
+    this._drawThumb('gsThumb2', P2);
+  }
+}
+
+/* ============================================================
+   階段切換
+   ============================================================ */
+const editingPhase = document.getElementById('editingPhase');
+const gamePhase    = document.getElementById('gamePhase');
+const app          = document.getElementById('app');
+const startBtn     = document.getElementById('startGameBtn');
+const startStatus  = document.getElementById('startStatus');
+const backBtn      = document.getElementById('backEditBtn');
+
+function checkBothConfirmed() {
+  const ok = ed1.confirmed && ed2.confirmed;
+  startBtn.disabled = !ok;
+  startStatus.textContent = ok
+    ? '兩人都已準備好！點擊「開始對戰」'
+    : '請兩人各自上傳照片並按「確定套用」';
+  startStatus.style.color = ok ? '#52b788' : '#aaa';
+}
+
+function enterGame() {
+  editingPhase.style.display = 'none';
+  gamePhase.style.display    = 'block';
+  app.classList.add('game-mode');
+  game._init();
+  game._updateThumbs();
+}
+
+function exitGame() {
+  gamePhase.style.display    = 'none';
+  editingPhase.style.display = 'block';
+  app.classList.remove('game-mode');
+  checkBothConfirmed();
 }
 
 /* ============================================================
@@ -437,5 +506,8 @@ game.setCropProviders(
   () => ed2.getCropParams()
 );
 
-ed1.onConfirm = () => game._draw();
-ed2.onConfirm = () => game._draw();
+ed1.onConfirm = () => { checkBothConfirmed(); game._draw(); game._updateThumbs(); };
+ed2.onConfirm = () => { checkBothConfirmed(); game._draw(); game._updateThumbs(); };
+
+startBtn.addEventListener('click', enterGame);
+backBtn.addEventListener('click', exitGame);
