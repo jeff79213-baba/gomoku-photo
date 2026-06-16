@@ -31,6 +31,8 @@ class PhotoEditor {
     this._bind();
     this._drawEmpty();
     this.onConfirm = null;
+    this.storageKey = 'gomoku_p' + (playerIndex + 1);
+    this._loadFromStorage();
   }
 
   _bind() {
@@ -71,6 +73,7 @@ class PhotoEditor {
         this.statusEl.textContent = '調整縮放/拖曳位置後按確定';
         this.statusEl.className = 'p-status editing';
         this._render();
+        this._saveToStorage();
       };
       img.src = ev.target.result;
     };
@@ -169,6 +172,42 @@ class PhotoEditor {
     ctx.drawImage(img, sx, sy, crop, crop, cx - r, cy - r, r*2, r*2);
   }
 
+  _saveToStorage() {
+    if (!this.image) return;
+    const data = {
+      imageData: this.image.src,
+      zoom: this.zoom,
+      offsetX: this.offsetX,
+      offsetY: this.offsetY,
+      confirmed: this.confirmed
+    };
+    try { localStorage.setItem(this.storageKey, JSON.stringify(data)); }
+    catch (e) { /* quota exceeded */ }
+  }
+
+  _loadFromStorage() {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data.imageData) return;
+      this.zoom = data.zoom || 1;
+      this.offsetX = data.offsetX || 0;
+      this.offsetY = data.offsetY || 0;
+      this.confirmed = !!data.confirmed;
+      this.zoomSlider.value = this.zoom;
+      this.zoomVal.textContent = this.zoom.toFixed(1) + 'x';
+      this.statusEl.textContent = this.confirmed ? '\u2713 已套用' : '調整縮放/拖曳位置後按確定';
+      this.statusEl.className = this.confirmed ? 'p-status confirmed' : 'p-status editing';
+      const img = new Image();
+      img.onload = () => {
+        this.image = img;
+        this._render();
+      };
+      img.src = data.imageData;
+    } catch (e) { /* ignore */ }
+  }
+
   _confirm() {
     if (!this.image) {
       this.statusEl.textContent = '請先上傳照片！';
@@ -179,6 +218,7 @@ class PhotoEditor {
     this.statusEl.className = 'p-status confirmed';
     this._render();
     if (this.onConfirm) this.onConfirm();
+    this._saveToStorage();
   }
 
   getCropParams() {
@@ -508,6 +548,8 @@ game.setCropProviders(
 
 ed1.onConfirm = () => { checkBothConfirmed(); game._draw(); game._updateThumbs(); };
 ed2.onConfirm = () => { checkBothConfirmed(); game._draw(); game._updateThumbs(); };
+
+checkBothConfirmed();
 
 startBtn.addEventListener('click', enterGame);
 backBtn.addEventListener('click', exitGame);
